@@ -4,7 +4,7 @@
 <dict>
 	<key>IOKitPersonalities</key>
 	<dict>
-		<key>AMDMicrophone</key>
+		<key>AMDMicrophoneContinuity</key>
 		<dict>
 			<key>CFBundleIdentifier</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
@@ -15,7 +15,7 @@
 			<key>IOPCIMatch</key>
 			<string>0x15e21022</string>
 			<key>IOProbeScore</key>
-			<string>2000</string>
+			<string>7000</string>
 			<key>IOProviderClass</key>
 			<string>IOPCIDevice</string>
 		</dict>

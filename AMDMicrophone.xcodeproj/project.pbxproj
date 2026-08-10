@@ -13,6 +13,7 @@
 		59D3D4482A485F8400A37E77 /* AMDMicrophoneDevice.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59D3D4462A485F8400A37E77 /* AMDMicrophoneDevice.cpp */; };
 		59D3D4492A485F8400A37E77 /* AMDMicrophoneDevice.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 59D3D4472A485F8400A37E77 /* AMDMicrophoneDevice.hpp */; };
 		59F04C522A5035D300C54A35 /* AMDMicrophoneCommon.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 59F04C512A5035D300C54A35 /* AMDMicrophoneCommon.hpp */; };
+		A10000012E00000000000002 /* AMDMicrophoneProfile.hpp in Headers */ = {isa = PBXBuildFile; fileRef = A10000012E00000000000001 /* AMDMicrophoneProfile.hpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,6 +25,7 @@
 		59DC4C172A48415200635CAB /* AMDMicrophone.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AMDMicrophone.kext; sourceTree = BUILT_PRODUCTS_DIR; };
 		59DC4C1E2A48415200635CAB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		59F04C512A5035D300C54A35 /* AMDMicrophoneCommon.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AMDMicrophoneCommon.hpp; sourceTree = "<group>"; };
+		A10000012E00000000000001 /* AMDMicrophoneProfile.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = AMDMicrophoneProfile.hpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +70,7 @@
 			children = (
 				59DC4C1E2A48415200635CAB /* Info.plist */,
 				59F04C512A5035D300C54A35 /* AMDMicrophoneCommon.hpp */,
+				A10000012E00000000000001 /* AMDMicrophoneProfile.hpp */,
 				59D3D4462A485F8400A37E77 /* AMDMicrophoneDevice.cpp */,
 				59D3D4472A485F8400A37E77 /* AMDMicrophoneDevice.hpp */,
 				59B5B26C2A4F0FCF00BF122B /* AMDMicrophoneEngine.cpp */,
@@ -86,6 +89,7 @@
 				59D3D4492A485F8400A37E77 /* AMDMicrophoneDevice.hpp in Headers */,
 				59F04C522A5035D300C54A35 /* AMDMicrophoneCommon.hpp in Headers */,
 				59B5B26F2A4F0FCF00BF122B /* AMDMicrophoneEngine.hpp in Headers */,
+				A10000012E00000000000002 /* AMDMicrophoneProfile.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -302,15 +306,15 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1.0.0d1;
+				CURRENT_PROJECT_VERSION = 1.0.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AMDMicrophone/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 13.1;
-				MARKETING_VERSION = 1.0;
-				MODULE_NAME = com.qhuyduong.AMDMicrophone;
-				MODULE_VERSION = 1.0.0d1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.qhuyduong.AMDMicrophone;
+				MARKETING_VERSION = 1.0.0;
+				MODULE_NAME = com.stationk9.AMDMicrophoneContinuity;
+				MODULE_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stationk9.AMDMicrophoneContinuity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				RUN_CLANG_STATIC_ANALYZER = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -324,15 +328,15 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1.0.0d1;
+				CURRENT_PROJECT_VERSION = 1.0.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AMDMicrophone/Info.plist;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 13.1;
-				MARKETING_VERSION = 1.0;
-				MODULE_NAME = com.qhuyduong.AMDMicrophone;
-				MODULE_VERSION = 1.0.0d1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.qhuyduong.AMDMicrophone;
+				MARKETING_VERSION = 1.0.0;
+				MODULE_NAME = com.stationk9.AMDMicrophoneContinuity;
+				MODULE_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stationk9.AMDMicrophoneContinuity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				RUN_CLANG_STATIC_ANALYZER = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;

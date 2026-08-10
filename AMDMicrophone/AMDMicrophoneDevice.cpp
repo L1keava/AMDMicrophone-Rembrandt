@@ -76,10 +76,10 @@ void AMDMicrophoneDevice::enableClock()
 {
     UInt32 val;
 
-    writel(ACP_PDM_CLK_FREQ_MASK, ACP_WOV_CLK_CTRL);
+    writel(AMDMIC_PDM_CLOCK_CONTROL, ACP_WOV_CLK_CTRL);
     val = readl(ACP_WOV_MISC_CTRL);
     val &= ~ACP_WOV_GAIN_CONTROL;
-    val |= (ACP_WOV_PDM_GAIN << ACP_WOV_GAIN_CONTROL_SHIFT) & ACP_WOV_GAIN_CONTROL;
+    val |= (AMDMIC_HARDWARE_GAIN << ACP_WOV_GAIN_CONTROL_SHIFT) & ACP_WOV_GAIN_CONTROL;
     writel(val, ACP_WOV_MISC_CTRL);
 }
 
@@ -189,6 +189,18 @@ IOReturn AMDMicrophoneDevice::startDMA()
 
     writel(0x1, ACP_WOV_PDM_FIFO_FLUSH);
     enableClock();
+
+    // The ACP linear position counter is monotonic and is not reset for each
+    // stream. Capture the baseline before enabling DMA so relative byte zero
+    // and ring-buffer byte zero refer to the same sample.
+    dmaStartByteCount = getByteCount();
+    lastLoopCount = 0;
+    dmaInterruptCount = 0;
+    dmaTimestampCount = 0;
+    dmaMissedLoopCount = 0;
+    dmaInitialAdvanceBytes = 0;
+    dmaLastRelativeByteCount = 0;
+
     writel(0x1, ACP_WOV_PDM_ENABLE);
     writel(0x1, ACP_WOV_PDM_DMA_ENABLE);
 
@@ -203,8 +215,7 @@ IOReturn AMDMicrophoneDevice::startDMA()
     if (timeout == ACP_COUNTER)
         return kIOReturnTimeout;
 
-    dmaStartByteCount = getByteCount();
-    lastPeriodCount = 0;
+    dmaInitialAdvanceBytes = getRelativeByteCount();
     return kIOReturnSuccess;
 }
 
@@ -285,9 +296,21 @@ void AMDMicrophoneDevice::interruptHandler()
     val = readl(ACP_EXTERNAL_INTR_STAT);
     if (val & BIT(ACP_PDM_DMA_STAT)) {
         writel(BIT(ACP_PDM_DMA_STAT), ACP_EXTERNAL_INTR_STAT);
+        dmaInterruptCount++;
         byteCount = getRelativeByteCount();
-        if (byteCount % BUFFER_SIZE == 0)
+        dmaLastRelativeByteCount = byteCount;
+
+        // Interrupt delivery is not required to land on the exact byte where
+        // the ring wraps. Timestamp a loop-number crossing instead of testing
+        // byteCount % BUFFER_SIZE == 0.
+        UInt64 loopCount = byteCount / BUFFER_SIZE;
+        if (loopCount > lastLoopCount) {
+            if (loopCount > lastLoopCount + 1)
+                dmaMissedLoopCount += loopCount - lastLoopCount - 1;
+            lastLoopCount = loopCount;
+            dmaTimestampCount++;
             audioEngine->takeTimeStamp();
+        }
     }
 }
 
@@ -324,10 +347,17 @@ bool AMDMicrophoneDevice::initHardware(IOService* provider)
         goto Done;
     }
 
-    setDeviceName("AMD Digital Microphone");
-    setDeviceShortName("AMDMicrophone");
+    setDeviceName(AMDMIC_DEVICE_NAME);
+    setDeviceShortName(AMDMIC_DEVICE_SHORT_NAME);
     setManufacturerName("AMD");
     setDeviceTransportType(kIOAudioDeviceTransportTypePCI);
+    setProperty("AMDMicrophoneContinuityVersion", "1.0.0");
+    setProperty("AMDMicrophoneProfile", AMDMIC_PROFILE_NAME);
+    setProperty("PDMClockControlRequested", (UInt32)AMDMIC_PDM_CLOCK_CONTROL, 32);
+    setProperty("PDMDecimationRequested", (UInt32)AMDMIC_PDM_DECIMATION_FACTOR, 32);
+    setProperty("PDMHardwareGainRequested", (UInt32)AMDMIC_HARDWARE_GAIN, 32);
+    setProperty("ContinuityBaselineBeforeDMA", true);
+    setProperty("ContinuityWrapCrossingTimestamp", true);
 
     pciDevice->setBusMasterEnable(true);
     pciDevice->setIOEnable(true);
@@ -389,7 +419,8 @@ Done:
 
 void AMDMicrophoneDevice::stop(IOService* provider)
 {
-    irqEventSource->disable();
+    if (irqEventSource)
+        irqEventSource->disable();
     reset();
 
     writel(0x0, ACP_CLKMUX_SEL);

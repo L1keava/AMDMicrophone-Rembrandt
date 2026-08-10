@@ -8,13 +8,15 @@
 #ifndef AMDMicrophoneEngine_hpp
 #define AMDMicrophoneEngine_hpp
 
+#include "AMDMicrophoneProfile.hpp"
+
 #include <IOKit/audio/IOAudioEngine.h>
 
 #define NUM_PERIODS 4
 #define PERIOD_SIZE 8192
 #define BUFFER_SIZE (PERIOD_SIZE * NUM_PERIODS)
 
-#define SAMPLE_RATE  48000
+#define SAMPLE_RATE  AMDMIC_SAMPLE_RATE
 #define NUM_CHANNELS 2
 #define SAMPLE_DEPTH 32
 #define SAMPLE_WIDTH 32
@@ -22,12 +24,6 @@
 #define PERIOD_FRAMES (PERIOD_SIZE / FRAME_SIZE)
 #define NUM_FRAMES   (BUFFER_SIZE / FRAME_SIZE)
 #define MAX_VOLUME   100
-#define INPUT_SOFTWARE_GAIN 3.0f
-#define INPUT_EXPANDER_THRESHOLD 0.018f
-#define INPUT_EXPANDER_FLOOR 0.18f
-#define INPUT_EXPANDER_ATTACK 0.05f
-#define INPUT_EXPANDER_RELEASE 0.001f
-#define STARTUP_FADE_FRAMES (SAMPLE_RATE / 2)
 
 class AMDMicrophoneDevice;
 
@@ -35,10 +31,14 @@ class AMDMicrophoneEngine : public IOAudioEngine {
     OSDeclareDefaultStructors(AMDMicrophoneEngine);
 
     AMDMicrophoneDevice* audioDevice;
-    UInt32 volume = MAX_VOLUME;
-    UInt32 startupFadeFrame = STARTUP_FADE_FRAMES;
+    UInt32 volume = AMDMIC_DEFAULT_VOLUME;
+    UInt32 startupFadeFrame = AMDMIC_STARTUP_FADE_FRAMES;
     float expanderEnvelope = 0.0f;
     float expanderGain = 1.0f;
+    float highPassPreviousInput = 0.0f;
+    float highPassPreviousOutput = 0.0f;
+    UInt64 convertedFrameCount = 0;
+    UInt64 inputOverloadFrameCount = 0;
 
     bool createControls();
     IOAudioStream* createNewAudioStream(

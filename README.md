@@ -1,67 +1,116 @@
-# AMD Microphone
-AMD Digital Microphone kext for modern AMD laptops with AMD's Audio Co-Processor (ACP).
+# AMDMicrophone Continuity
 
-### NOTE: I no longer do hackintosh development. PR is welcome.
+[简体中文](README.zh-CN.md)
 
-<p align="center">
-  <img src="https://github.com/qhuyduong/AMDMicrophone/assets/16358771/4e2b9655-e53a-4433-a1f4-9b926bcec14b" width="70%">
-</p>
+An experimental macOS kernel extension for the digital PDM microphone attached to the AMD Renoir Audio Co-Processor (ACP). It adds ring-buffer continuity fixes to the original [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) driver and provides both a compatibility build and a tested Ryzen 5 5500U profile.
 
-## What does this kext do?
-In some modern AMD laptops, microphones are no longer connected to High Definition Audio bus.
-They are now controlled by a dedicated Audio Co-Processor, hence obviously no driver in macOS.
-This kext brings support for them. Refer [FAQ](#faq) for more information.
+## Choose a package
 
-## What's working?
-* Microphone for Renoir-base laptops with digital microphone (aka ACP-based mic), see [this](#check-if-your-laptop-is-equipped-with-an-acp-based-microphone) to identify if your laptop is supported.
+The two packages are alternatives. Install only one.
 
-## What's not working?
-* This kext may not work for other CPU variants than Renoir, such as Raven/Raven2/Fire Flight/Van Gogh/Yellow Carp.
+| Package | Intended use | Signal path |
+| --- | --- | --- |
+| `Generic` | Renoir systems already compatible with upstream AMDMicrophone | Upstream channel averaging, expander and software gain; only DMA continuity behavior is changed |
+| `Ryzen5500U` | The validated Ryzen 5 5500U configuration below | Right PDM channel, 48 kHz, clock control 7, decimation 2, hardware gain 2, 77 Hz high-pass, linear input volume and a soft limiter |
 
-## Prerequisites 
-### Check if your laptop is equipped with an ACP-based microphone
-#### Windows
-Make sure you have a working Microphone Array device.
+Start with `Generic` on an untested Renoir laptop. Use `Ryzen5500U` only when the hardware matches, or when you understand the profile settings.
 
-<p align="center">
-  <img src="https://github.com/qhuyduong/AMDMicrophone/assets/16358771/bc4ccf6b-35e6-49ac-b6ac-18c794600d3f" width="40%">
-</p>
+## Supported scope
 
-#### Linux
-Make sure default source device is ACP
+Required hardware:
 
-```console
-$ pactl get-default-source | grep acp
-alsa_input.pci-0000_03_00.6.HiFi__hw_acp__source
+- x86_64 Hackintosh laptop with an AMD Renoir-compatible ACP digital PDM microphone;
+- ACP PCI device `1022:15e2`, class `0x048000`, revision `0x01`;
+- microphone input routed through ACP/PDM rather than the HDA codec.
+
+Validated configuration:
+
+- AMD Ryzen 5 5500U;
+- macOS 26.5.1;
+- ACP clock control 7, PDM decimation 2 and 48 kHz capture;
+- right PDM channel and hardware gain 2;
+- Voice Memos recording works normally;
+- validation run: 238 ring-buffer loops, 238 loop timestamps, 0 missed loops and 0 CoreAudio input overloads.
+
+Not currently supported or claimed:
+
+- HDA-connected microphones;
+- non-Renoir ACP generations, even if a similar PCI function is present;
+- Apple silicon or genuine Macs;
+- every Ryzen 5 5500U laptop design;
+- loading from OpenCore's `EFI/OC/Kexts`. The legacy `IOAudioFamily` dependency may load too late, so the supported installation path is `/Library/Extensions`.
+
+## How the continuity fix works
+
+The ACP DMA linear-position counter is monotonic and does not reset for each input stream. The driver therefore captures the counter baseline **before** enabling PDM DMA, aligning relative byte zero with ring-buffer byte zero.
+
+DMA interrupts are not guaranteed to arrive at the exact byte where the ring buffer wraps. Testing `byteCount % BUFFER_SIZE == 0` can permanently miss a wrap and its `IOAudioEngine` timestamp. This version compares loop numbers instead and timestamps every observed wrap crossing. Runtime counters expose interrupt, timestamp and missed-loop totals through IORegistry.
+
+The fix does not resample audio and does not change the advertised 48 kHz rate.
+
+## Installation
+
+This is an experimental legacy kext. Keep a bootable recovery path and a known-good backup.
+
+As with upstream AMDMicrophone, the current `/Library/Extensions` method requires untrusted-kext loading to be allowed. The upstream configuration uses OpenCore NVRAM `csr-active-config=01000000` (`CSR_ALLOW_UNTRUSTED_KEXTS`). Lowering macOS security has consequences; do not change it unless you understand and accept the risk.
+
+1. Download one profile zip and `SHA256SUMS.txt` from the GitHub Release.
+2. Verify the download:
+
+   ```sh
+   shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+3. Extract the selected zip and run:
+
+   ```sh
+   ./Scripts/install.sh ./AMDMicrophoneContinuity.kext
+   ```
+
+4. Restart macOS.
+5. Confirm the loaded fix:
+
+   ```sh
+   ./Scripts/check.sh
+   ```
+
+The installer changes only known AMDMicrophone variants under `/Library/Extensions`. It does not modify EFI. Previous variants are moved to a timestamped directory under `/Library/Extensions.disabled`.
+
+For the `Ryzen5500U` profile, input volume 65–75 is a practical range. Volume 50 is unity; volume 100 is 2x software gain and may trigger limiting or audible distortion.
+
+## Rollback
+
+From the same extracted package:
+
+```sh
+./Scripts/rollback.sh
 ```
 
-### Update csr-active-config
-This kext relies on `com.apple.iokit.IOAudioFamily`, which somehow is loaded very late in the boot process, so we cannot add this kext directly to OpenCore.
-At the moment the only way to install this kext is to place it under `/Library/Extensions/`, which requires kexts to be signed. The workaround is to set `csr-active-config` in OpenCore NVRAM settings to `01000000` (aka `CSR_ALLOW_UNTRUSTED_KEXTS`).
+Restart macOS after rollback. The script restores the latest backup made by `install.sh`; if no AMDMicrophone kext existed before installation, it removes the current kext instead.
 
+## Build
 
-## Installation (follow in the right order)
-1. Set `csr-active-config` to `01000000`.
-2. Download the kext from Github Actions.
-3. Copy it to `/Library/Extensions/`.
+Requirements: a full Xcode installation and the included MacKernelSDK submodule.
 
-```console
-sudo cp -r AMDMicrophone.kext /Library/Extensions/
+```sh
+git submodule update --init --recursive
+./Scripts/verify.sh
 ```
 
-4. When notified, allow it in `Security & Privacy` settings and reboot.
+`verify.sh` builds both profiles, verifies bundle metadata and ad-hoc signatures, checks both archives and validates SHA-256 checksums. Outputs are written to `dist/`.
 
-<p align="center">
-  <img src="https://github.com/qhuyduong/AMDMicrophone/assets/16358771/58f053d7-7471-4cda-b9c1-fadd2de328aa" width="50%">
-</p>
+Profile constants are defined in [`AMDMicrophoneProfile.hpp`](AMDMicrophone/AMDMicrophoneProfile.hpp). New hardware profiles should use a separate compile-time profile instead of silently changing the Generic behavior.
 
-## FAQ
-#### I heard that AMD Microphone can work with VoodooHDA. How is this kext different?
-Some modern AMD laptops no longer use High Definition Audio (HDA). It has a dedicated Audio Co-Processor for controlling microphones.
+## Diagnostics
 
-#### Can I use this kext along with AppleALC?
-Yes. This kext is a separate driver for microphones. You still need AppleALC for audio output.
+After an application has recorded and stopped, `Scripts/check.sh` reports the active profile and the latest `DMAMissedLoopCount`. Detailed counters are available under the `AMDMicrophoneEngine` IORegistry node:
 
-#### After installing the kext, Microphone appears in the settings but no sound
-Refer [this](#check-if-your-laptop-is-equipped-with-an-acp-based-microphone) to make sure your device is supported.
-If your laptop uses High Definition Audio, microphone should work since [AppleALC v1.8.8](https://github.com/acidanthera/AppleALC/releases/tag/1.8.8).
+- `DMAInterruptCount`
+- `DMALoopTimestampCount`
+- `DMAMissedLoopCount`
+- `DMAFinalLoopCount`
+- `InputOverloadFrameCount`
+
+## License and credit
+
+MIT licensed. This project is derived from AMDMicrophone by Huy Duong; the original copyright and license are retained. MacKernelSDK has its own license in the submodule.

@@ -121,7 +121,15 @@ bool AMDMicrophoneEngine::initHardware(IOService* provider)
     if (!super::initHardware(provider))
         goto Done;
 
-    setDescription("AMD Digital Microphone");
+    setDescription(AMDMIC_DEVICE_NAME);
+    setProperty("AMDMicrophoneContinuityVersion", "1.0.0");
+    setProperty("AMDMicrophoneProfile", AMDMIC_PROFILE_NAME);
+    setProperty("AMDMicrophoneSourceMode", (UInt32)AMDMIC_SOURCE_MODE, 32);
+    setProperty("AMDMicrophoneSampleRate", (UInt32)AMDMIC_SAMPLE_RATE, 32);
+    setProperty("AMDMicrophoneDefaultVolume", (UInt32)AMDMIC_DEFAULT_VOLUME, 32);
+    setProperty("AMDMicrophoneMaximumSoftwareGainX100", (UInt32)(AMDMIC_INPUT_SOFTWARE_GAIN * 100.0f), 32);
+    setProperty("ContinuityBaselineBeforeDMA", true);
+    setProperty("ContinuityWrapCrossingTimestamp", true);
 
     initialSampleRate.whole = SAMPLE_RATE;
     initialSampleRate.fraction = 0;
@@ -165,50 +173,83 @@ IOReturn AMDMicrophoneEngine::convertInputSamples(
 
     while (numSampleFrames-- > 0) {
         float sample;
+#if AMDMIC_USE_UPSTREAM_EXPANDER
         float level;
         float targetGain;
+#endif
 
         if (streamFormat->fNumChannels == 2) {
+#if AMDMIC_SOURCE_MODE == AMDMIC_SOURCE_LEFT
+            sample = (float)inputBuf32[0] / INT32_MAX;
+#elif AMDMIC_SOURCE_MODE == AMDMIC_SOURCE_RIGHT
+            sample = (float)inputBuf32[1] / INT32_MAX;
+#else
             float left = (float)inputBuf32[0] / INT32_MAX;
             float right = (float)inputBuf32[1] / INT32_MAX;
-
             sample = (left + right) * 0.5f;
+#endif
             inputBuf32 += 2;
         } else {
             sample = (float)*inputBuf32++ / INT32_MAX;
         }
 
+#if AMDMIC_USE_UPSTREAM_EXPANDER
+        // Generic compatibility profile: retain the upstream signal path.
         sample *= (float)volume / MAX_VOLUME;
-
         level = sample >= 0.0f ? sample : -sample;
         expanderEnvelope = expanderEnvelope * 0.990f + level * 0.010f;
-        if (expanderEnvelope >= INPUT_EXPANDER_THRESHOLD) {
+        if (expanderEnvelope >= AMDMIC_INPUT_EXPANDER_THRESHOLD) {
             targetGain = 1.0f;
         } else {
-            targetGain = INPUT_EXPANDER_FLOOR
-                + (1.0f - INPUT_EXPANDER_FLOOR) * expanderEnvelope / INPUT_EXPANDER_THRESHOLD;
+            targetGain = AMDMIC_INPUT_EXPANDER_FLOOR
+                + (1.0f - AMDMIC_INPUT_EXPANDER_FLOOR)
+                    * expanderEnvelope / AMDMIC_INPUT_EXPANDER_THRESHOLD;
         }
 
         if (targetGain > expanderGain)
-            expanderGain += (targetGain - expanderGain) * INPUT_EXPANDER_ATTACK;
+            expanderGain += (targetGain - expanderGain) * AMDMIC_INPUT_EXPANDER_ATTACK;
         else
-            expanderGain += (targetGain - expanderGain) * INPUT_EXPANDER_RELEASE;
+            expanderGain += (targetGain - expanderGain) * AMDMIC_INPUT_EXPANDER_RELEASE;
 
         sample *= expanderGain;
-        sample *= INPUT_SOFTWARE_GAIN;
+        sample *= AMDMIC_INPUT_SOFTWARE_GAIN;
+#else
+        // Tested 5500U profile: remove DC/chassis rumble, then use a linear
+        // volume control. Volume 50 is unity and 100 is 2x software gain.
+        float highPassed = sample - highPassPreviousInput
+            + AMDMIC_HIGHPASS_COEFFICIENT * highPassPreviousOutput;
+        highPassPreviousInput = sample;
+        highPassPreviousOutput = highPassed;
+        sample = highPassed * ((float)volume / MAX_VOLUME) * AMDMIC_INPUT_SOFTWARE_GAIN;
+#endif
 
-        if (startupFadeFrame < STARTUP_FADE_FRAMES) {
-            sample *= (float)startupFadeFrame / STARTUP_FADE_FRAMES;
-            startupFadeFrame++;
-        }
+        float magnitude = sample >= 0.0f ? sample : -sample;
+        if (magnitude > 1.0f)
+            inputOverloadFrameCount++;
 
+#if AMDMIC_USE_UPSTREAM_EXPANDER
         if (sample > 1.0f)
             sample = 1.0f;
         else if (sample < -1.0f)
             sample = -1.0f;
+#else
+        if (magnitude > AMDMIC_SOFT_LIMITER_KNEE) {
+            float excess = magnitude - AMDMIC_SOFT_LIMITER_KNEE;
+            magnitude = AMDMIC_SOFT_LIMITER_KNEE
+                + excess / (1.0f + AMDMIC_SOFT_LIMITER_STRENGTH * excess);
+            sample = sample >= 0.0f ? magnitude : -magnitude;
+        }
+#endif
+
+        if (startupFadeFrame < AMDMIC_STARTUP_FADE_FRAMES) {
+            sample *= (float)startupFadeFrame / AMDMIC_STARTUP_FADE_FRAMES;
+            startupFadeFrame++;
+        }
 
         for (UInt32 channel = 0; channel < streamFormat->fNumChannels; channel++)
             *floatDestBuf++ = sample;
+
+        convertedFrameCount++;
     }
 
     return kIOReturnSuccess;
@@ -224,18 +265,31 @@ IOReturn AMDMicrophoneEngine::performAudioEngineStart()
     takeTimeStamp(false);
     startupFadeFrame = 0;
     expanderEnvelope = 0.0f;
-    expanderGain = INPUT_EXPANDER_FLOOR;
+    expanderGain = AMDMIC_INPUT_EXPANDER_FLOOR;
+    highPassPreviousInput = 0.0f;
+    highPassPreviousOutput = 0.0f;
+    convertedFrameCount = 0;
+    inputOverloadFrameCount = 0;
 
     audioDevice->clearDMABuffer();
     audioDevice->initRingBuffer(ACP_MEM_WINDOW_START, BUFFER_SIZE, PERIOD_SIZE);
     audioDevice->writel(0x0, ACP_WOV_PDM_NO_OF_CHANNELS);
-    audioDevice->writel(ACP_PDM_DECIMATION_FACTOR, ACP_WOV_PDM_DECIMATION_FACTOR);
+    audioDevice->writel(AMDMIC_PDM_DECIMATION_FACTOR, ACP_WOV_PDM_DECIMATION_FACTOR);
 
     IOReturn ret = audioDevice->startDMA();
     if (ret != kIOReturnSuccess)
         return ret;
 
     IODelay(100);
+    setProperty("PDMClockControlReadback", audioDevice->readl(ACP_WOV_CLK_CTRL), 32);
+    setProperty("PDMDecimationReadback", audioDevice->readl(ACP_WOV_PDM_DECIMATION_FACTOR), 32);
+    setProperty(
+        "PDMHardwareGainReadback",
+        (audioDevice->readl(ACP_WOV_MISC_CTRL) & ACP_WOV_GAIN_CONTROL)
+            >> ACP_WOV_GAIN_CONTROL_SHIFT,
+        32
+    );
+    setProperty("DMAInitialAdvanceBytes", audioDevice->dmaInitialAdvanceBytes, 64);
     audioDevice->enableInterrupt();
 
     return kIOReturnSuccess;
@@ -244,9 +298,19 @@ IOReturn AMDMicrophoneEngine::performAudioEngineStart()
 IOReturn AMDMicrophoneEngine::performAudioEngineStop()
 {
     audioDevice->disableInterrupt();
-    audioDevice->stopDMA();
+    IOReturn ret = audioDevice->stopDMA();
 
-    return kIOReturnSuccess;
+    setProperty("ConvertedFrameCount", convertedFrameCount, 64);
+    setProperty("InputOverloadFrameCount", inputOverloadFrameCount, 64);
+    setProperty("DMAInterruptCount", audioDevice->dmaInterruptCount, 64);
+    setProperty("DMALoopTimestampCount", audioDevice->dmaTimestampCount, 64);
+    setProperty("DMAMissedLoopCount", audioDevice->dmaMissedLoopCount, 64);
+    setProperty("DMALastRelativeByteCount", audioDevice->dmaLastRelativeByteCount, 64);
+    setProperty("DMAFinalLoopCount", audioDevice->lastLoopCount, 64);
+    if (ret != kIOReturnSuccess)
+        setProperty("LastDMAStopError", (UInt32)ret, 32);
+
+    return ret;
 }
 
 IOReturn AMDMicrophoneEngine::performFormatChange(

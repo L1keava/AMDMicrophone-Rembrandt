@@ -8,6 +8,8 @@
 #ifndef AMDMicrophoneDevice_hpp
 #define AMDMicrophoneDevice_hpp
 
+#include "AMDMicrophoneProfile.hpp"
+
 #include <IOKit/audio/IOAudioDevice.h>
 
 #define ACP_PHY_BASE_ADDRESS               0x1240000
@@ -38,7 +40,6 @@
 
 #define ACP_ERROR_MASK                        0x20000000
 #define ACP_EXT_INTR_STAT_CLEAR_MASK          0xFFFFFFFF
-#define ACP_PDM_CLK_FREQ_MASK                 0x7
 #define ACP_PDM_DMA_INTR_MASK                 0x10000
 #define ACP_PGFSM_CNTL_POWER_OFF_MASK         0x0
 #define ACP_PGFSM_CNTL_POWER_ON_MASK          0x1
@@ -46,13 +47,11 @@
 #define ACP_SOFT_RESET_SOFTRESET_AUDDONE_MASK 0x10001
 #define ACP_WOV_GAIN_CONTROL                  0x18
 #define ACP_WOV_GAIN_CONTROL_SHIFT            0x3
-#define ACP_WOV_PDM_GAIN                      0x2
 
 #define ACP_COUNTER               20000
 #define ACP_DMA_PAGE_SIZE         4096
 #define ACP_MEM_WINDOW_START      0x4000000
 #define ACP_PAGE_SIZE_4K_ENABLE   0x2
-#define ACP_PDM_DECIMATION_FACTOR 0x2
 #define ACP_PDM_DMA_EN_STATUS     0x2
 #define ACP_PDM_DMA_STAT          0x10
 #define ACP_POWER_ON_IN_PROGRESS  0x1
@@ -78,7 +77,12 @@ class AMDMicrophoneDevice : public IOAudioDevice {
     IOVirtualAddress baseAddr;
     IOBufferMemoryDescriptor* dmaDescriptor;
     UInt64 dmaStartByteCount = 0;
-    UInt64 lastPeriodCount = 0;
+    UInt64 lastLoopCount = 0;
+    UInt64 dmaInterruptCount = 0;
+    UInt64 dmaTimestampCount = 0;
+    UInt64 dmaMissedLoopCount = 0;
+    UInt64 dmaInitialAdvanceBytes = 0;
+    UInt64 dmaLastRelativeByteCount = 0;
     bool dmaPrepared = false;
 
     UInt32 readl(UInt32 reg);
