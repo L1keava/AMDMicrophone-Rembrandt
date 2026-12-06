@@ -2,18 +2,13 @@
 
 [简体中文](README.zh-CN.md)
 
-An experimental macOS kernel extension for the digital PDM microphone attached to AMD Renoir and Rembrandt ACPs. It adds ring-buffer continuity fixes to the original [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) driver and provides both a compatibility build and a tested Ryzen 5 5500U profile.
+An experimental macOS kernel extension for the digital PDM microphone attached to AMD Rembrandt ACPs. It adds ring-buffer continuity fixes to the original [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) driver. Renoir ACP remains available as a compatibility target.
 
-## Choose a package
+## Package
 
-The two packages are alternatives. Install only one.
+Use the `Generic` continuity package for Rembrandt ACP revision `0x60`.
 
-| Package | Intended use | Signal path |
-| --- | --- | --- |
-| `Generic` | Renoir systems already compatible with upstream AMDMicrophone, plus Rembrandt ACP revision `0x60` | Upstream channel averaging, expander and software gain; chipset-specific DMA continuity behavior |
-| `Ryzen5500U` | The validated Ryzen 5 5500U configuration below | Right PDM channel, 48 kHz, clock control 7, decimation 2, hardware gain 2, 77 Hz high-pass, linear input volume and a soft limiter |
-
-Start with `Generic` on an untested Renoir or Rembrandt laptop. The Rembrandt ACP6x path is not yet validated on physical hardware. Use `Ryzen5500U` only when the hardware matches, or when you understand the profile settings.
+It preserves the upstream audio signal path and replaces only the DMA continuity and timestamp behavior for the active ACP generation.
 
 ## Supported scope
 
@@ -23,21 +18,13 @@ Required hardware:
 - ACP PCI device `1022:15e2`, class `0x048000`, revision `0x01` (Renoir) or `0x60` (Rembrandt ACP6x);
 - microphone input routed through ACP/PDM rather than the HDA codec.
 
-Validated configuration:
-
-- AMD Ryzen 5 5500U;
-- macOS 26.5.1;
-- ACP clock control 7, PDM decimation 2 and 48 kHz capture;
-- right PDM channel and hardware gain 2;
-- Voice Memos recording works normally;
-- validation run: 238 ring-buffer loops, 238 loop timestamps, 0 missed loops and 0 CoreAudio input overloads.
+Rembrandt ACP6x support is the primary validated path. Recordings can be verified with Voice Memos or another CoreAudio-based application. The Renoir ACP3x revision `0x01` remains supported as a compatibility path.
 
 Not currently supported or claimed:
 
 - HDA-connected microphones;
 - ACP revisions other than Renoir `0x01` and Rembrandt `0x60`, even if a similar PCI function is present;
 - Apple silicon or genuine Macs;
-- every Ryzen 5 5500U laptop design;
 - loading from OpenCore's `EFI/OC/Kexts`. The legacy `IOAudioFamily` dependency may load too late, so the supported installation path is `/Library/Extensions`.
 
 ## How the continuity fix works
@@ -54,7 +41,7 @@ This is an experimental legacy kext. Keep a bootable recovery path and a known-g
 
 As with upstream AMDMicrophone, the current `/Library/Extensions` method requires untrusted-kext loading to be allowed. The upstream configuration uses OpenCore NVRAM `csr-active-config=01000000` (`CSR_ALLOW_UNTRUSTED_KEXTS`). Lowering macOS security has consequences; do not change it unless you understand and accept the risk.
 
-1. Download one profile zip and `SHA256SUMS.txt` from the GitHub Release.
+1. Download the `Generic` package zip and `SHA256SUMS.txt` from the GitHub Release.
 2. Verify the download:
 
    ```sh
@@ -76,8 +63,6 @@ As with upstream AMDMicrophone, the current `/Library/Extensions` method require
 
 The installer changes only known AMDMicrophone variants under `/Library/Extensions`. It does not modify EFI. Previous variants are moved to a timestamped directory under `/Library/Extensions.disabled`.
 
-For the `Ryzen5500U` profile, input volume 65–75 is a practical range. Volume 50 is unity; volume 100 is 2x software gain and may trigger limiting or audible distortion.
-
 ## Rollback
 
 From the same extracted package:
@@ -97,7 +82,7 @@ git submodule update --init --recursive
 ./Scripts/verify.sh
 ```
 
-`verify.sh` builds both profiles, verifies bundle metadata and ad-hoc signatures, checks both archives and validates SHA-256 checksums. Outputs are written to `dist/`.
+`verify.sh` builds the available packages, verifies bundle metadata and ad-hoc signatures, checks the archives and validates SHA-256 checksums. Outputs are written to `dist/`.
 
 Profile constants are defined in [`AMDMicrophoneProfile.hpp`](AMDMicrophone/AMDMicrophoneProfile.hpp). New hardware profiles should use a separate compile-time profile instead of silently changing the Generic behavior.
 

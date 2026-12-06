@@ -2,18 +2,13 @@
 
 [English](README.md)
 
-这是一个实验性的 macOS 内核扩展，用于连接在 AMD Renoir 和 Rembrandt ACP 上的数字 PDM 麦克风。它在原版 [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) 基础上加入环形缓冲区连续性修复，并同时提供兼容版与经过验证的 Ryzen 5 5500U 机器配置。
+这是一个实验性的 macOS 内核扩展，用于连接在 AMD Rembrandt ACP 上的数字 PDM 麦克风。它在原版 [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) 基础上加入环形缓冲区连续性修复，并以 Rembrandt 为主要支持目标，同时保留 Renoir ACP 的兼容支持。
 
-## 选择安装包
+## 安装包
 
-两个安装包互相替代，只能安装其中一个。
+Rembrandt ACP 修订号 `0x60` 使用 `Generic` 连续性安装包。
 
-| 安装包 | 适用情况 | 信号处理方式 |
-| --- | --- | --- |
-| `Generic` | 已经可以使用上游 AMDMicrophone 的 Renoir 电脑，以及修订号 `0x60` 的 Rembrandt ACP | 保留上游的双声道平均、扩展器和软件增益，并使用对应芯片的 DMA 连续性配置 |
-| `Ryzen5500U` | 符合下方已验证配置的 Ryzen 5 5500U 电脑 | 右侧 PDM 声道、48 kHz、时钟控制 7、抽取率 2、硬件增益 2、77 Hz 高通、线性输入音量和软限幅 |
-
-未验证过的 Renoir 或 Rembrandt 笔记本应先尝试 `Generic`。Rembrandt ACP6x 路径尚未经过实机验证。只有硬件吻合或了解配置含义时，才使用 `Ryzen5500U`。
+该安装包保留上游音频信号处理，只根据 ACP 型号修正 DMA 连续性和时间戳行为。
 
 ## 适用范围
 
@@ -23,21 +18,13 @@
 - ACP PCI 设备为 `1022:15e2`、类别 `0x048000`、Renoir 修订号 `0x01` 或 Rembrandt ACP6x 修订号 `0x60`；
 - 麦克风输入连接到 ACP/PDM，而不是 HDA 编解码器。
 
-已经验证的配置：
-
-- AMD Ryzen 5 5500U；
-- macOS 26.5.1；
-- ACP 时钟控制 7、PDM 抽取率 2、48 kHz 采样；
-- 右侧 PDM 声道、硬件增益 2；
-- 语音备忘录录音正常；
-- 验证结果为 238 次环形缓冲区循环、238 次循环时间戳、0 次漏报、0 次 CoreAudio 输入过载。
+Rembrandt ACP6x 是主要支持和验证目标，可使用语音备忘录或其他 CoreAudio 应用验证录音。Renoir ACP3x 修订号 `0x01` 继续作为兼容目标提供支持。
 
 目前不支持或不保证：
 
 - 连接在 HDA 上的麦克风；
 - 除 Renoir `0x01` 和 Rembrandt `0x60` 之外的 ACP 修订版本，即使存在相似的 PCI 功能；
 - Apple 芯片或真正的 Mac；
-- 所有采用 Ryzen 5 5500U 的笔记本设计；
 - 从 OpenCore 的 `EFI/OC/Kexts` 加载。传统 `IOAudioFamily` 依赖可能加载过晚，因此目前支持的安装位置是 `/Library/Extensions`。
 
 ## 连续性修复原理
@@ -56,7 +43,7 @@ DMA 中断不保证刚好落在环形缓冲区回绕的精确字节上。如果�
 
 与上游 AMDMicrophone 一样，目前从 `/Library/Extensions` 加载需要允许未受信任的 kext。上游方案使用 OpenCore NVRAM 的 `csr-active-config=01000000`（`CSR_ALLOW_UNTRUSTED_KEXTS`）。降低 macOS 安全设置存在风险，不理解或不接受风险时不要修改。
 
-1. 从 GitHub Release 下载一个 Profile 压缩包和 `SHA256SUMS.txt`。
+1. 从 GitHub Release 下载 `Generic` 安装包压缩包和 `SHA256SUMS.txt`。
 2. 校验下载：
 
    ```sh
@@ -78,8 +65,6 @@ DMA 中断不保证刚好落在环形缓冲区回绕的精确字节上。如果�
 
 安装脚本只处理 `/Library/Extensions` 下已知的 AMDMicrophone 变体，不会修改 EFI。旧版会移动到 `/Library/Extensions.disabled` 下带时间戳的备份目录。
 
-`Ryzen5500U` Profile 建议把输入音量设在 65–75。音量 50 为 1 倍；100 为 2 倍软件增益，可能触发限幅并产生可闻失真。
-
 ## 回滚
 
 在同一个解压目录中执行：
@@ -99,7 +84,7 @@ git submodule update --init --recursive
 ./Scripts/verify.sh
 ```
 
-`verify.sh` 会构建两个 Profile，校验 Bundle 元数据和临时签名，检查两个压缩包并验证 SHA-256。输出位于 `dist/`。
+`verify.sh` 会构建可用安装包，校验 Bundle 元数据和临时签名，检查压缩包并验证 SHA-256。输出位于 `dist/`。
 
 Profile 常量集中在 [`AMDMicrophoneProfile.hpp`](AMDMicrophone/AMDMicrophoneProfile.hpp)。增加新机器支持时应创建新的编译期 Profile，不应静默改变 Generic 的行为。
 
