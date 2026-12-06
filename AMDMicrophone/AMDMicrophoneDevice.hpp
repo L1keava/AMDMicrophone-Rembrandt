@@ -43,8 +43,8 @@
 #define ACP6X_CLKMUX_SEL                   0x124102C
 #define ACP6X_EXTERNAL_INTR_ENB            0x1241A00
 #define ACP6X_EXTERNAL_INTR_CNTL           0x1241A04
-#define ACP6X_EXTERNAL_INTR_STAT           0x1241A10
-#define ACP6X_SCRATCH_REG_0                0x1252800
+#define ACP6X_EXTERNAL_INTR_STAT           0x1241A0C
+#define ACP6X_SCRATCH_REG_0                0x1250000
 
 #define ACP_ERROR_MASK                        0x20000000
 #define ACP_EXT_INTR_STAT_CLEAR_MASK          0xFFFFFFFF
@@ -52,8 +52,8 @@
 #define ACP_PGFSM_CNTL_POWER_OFF_MASK         0x0
 #define ACP_PGFSM_CNTL_POWER_ON_MASK          0x1
 #define ACP_PGFSM_STATUS_MASK                 0x3
-#define ACP6X_PGFSM_CNTL_POWER_ON_MASK        0xFFFFFFFF
-#define ACP6X_PGFSM_STATUS_MASK               0xF
+#define ACP6X_PGFSM_CNTL_POWER_ON_MASK        0x1
+#define ACP6X_PGFSM_STATUS_MASK               0x3
 #define ACP_SOFT_RESET_SOFTRESET_AUDDONE_MASK 0x10001
 #define ACP_WOV_GAIN_CONTROL                  0x18
 #define ACP_WOV_GAIN_CONTROL_SHIFT            0x3
@@ -61,15 +61,15 @@
 #define ACP_COUNTER               20000
 #define ACP_DMA_PAGE_SIZE         4096
 #define ACP_MEM_WINDOW_START      0x4000000
-#define ACP6X_MEM_WINDOW_START    0x6080000
+#define ACP6X_MEM_WINDOW_START    0x4000000
 #define ACP_PAGE_SIZE_4K_ENABLE   0x2
 #define ACP_PDM_DMA_EN_STATUS     0x2
 #define ACP_PDM_DMA_STAT          0x10
 #define ACP_POWER_ON_IN_PROGRESS  0x1
 #define ACP_POWERED_OFF           0x2
 #define ACP_SRAM_PTE_OFFSET       0x2050000
-#define ACP6X_SRAM_PTE_OFFSET     0x3802800
-#define ACP6X_PDM_PTE_OFFSET      0x400
+#define ACP6X_SRAM_PTE_OFFSET     0x03800000
+#define ACP6X_PDM_PTE_OFFSET      0
 
 #define BIT(n)      (1UL << (n))
 #define cpu_relax() asm volatile("rep; nop")

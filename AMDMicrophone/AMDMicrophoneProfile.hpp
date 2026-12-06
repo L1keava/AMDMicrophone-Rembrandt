@@ -29,7 +29,7 @@
 // Compatibility profile: keep the upstream signal path and change only DMA
 // continuity/timestamp handling.
 #define AMDMIC_PROFILE_NAME           "generic-continuity"
-#define AMDMIC_DEVICE_NAME            "AMD Digital Microphone (Continuity Generic)"
+#define AMDMIC_DEVICE_NAME            "AMD Digital Microphone (Rembrandt)"
 #define AMDMIC_DEVICE_SHORT_NAME      "AMDMic Continuity Generic"
 #define AMDMIC_SOURCE_MODE            AMDMIC_SOURCE_AVERAGE
 #define AMDMIC_DEFAULT_VOLUME         100
