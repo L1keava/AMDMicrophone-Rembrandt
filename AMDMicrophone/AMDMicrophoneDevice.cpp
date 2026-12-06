@@ -33,7 +33,12 @@ void AMDMicrophoneDevice::configDMA()
 
     val = 0;
 
-    writel(ACP_SRAM_PTE_OFFSET | BIT(31), ACP_AXI2AXI_ATU_BASE_ADDR_GRP_1);
+    UInt32 pteBase = isRembrandt ? ACP6X_SRAM_PTE_OFFSET : ACP_SRAM_PTE_OFFSET;
+    UInt32 scratchBase = isRembrandt
+        ? ACP6X_SCRATCH_REG_0 + ACP6X_PDM_PTE_OFFSET
+        : ACP_SCRATCH_REG_0;
+
+    writel(pteBase | BIT(31), ACP_AXI2AXI_ATU_BASE_ADDR_GRP_1);
     writel(ACP_PAGE_SIZE_4K_ENABLE, ACP_AXI2AXI_ATU_PAGE_SIZE_GRP_1);
 
     IOByteCount offset = 0;
@@ -47,9 +52,9 @@ void AMDMicrophoneDevice::configDMA()
         low = (UInt32)address;
         high = (UInt32)(address >> 32);
 
-        writel(low, ACP_SCRATCH_REG_0 + val);
+        writel(low, scratchBase + val);
         high |= BIT(31);
-        writel(high, ACP_SCRATCH_REG_0 + val + 4);
+        writel(high, scratchBase + val + 4);
         offset += ACP_DMA_PAGE_SIZE;
         val += 8;
     }
@@ -68,8 +73,11 @@ void AMDMicrophoneDevice::clearDMABuffer()
 
 void AMDMicrophoneDevice::disableInterrupt()
 {
-    writel(ACP_EXT_INTR_STAT_CLEAR_MASK, ACP_EXTERNAL_INTR_STAT);
-    writel(0x0, ACP_EXTERNAL_INTR_ENB);
+    UInt32 statusRegister = isRembrandt ? ACP6X_EXTERNAL_INTR_STAT : ACP_EXTERNAL_INTR_STAT;
+    UInt32 enableRegister = isRembrandt ? ACP6X_EXTERNAL_INTR_ENB : ACP_EXTERNAL_INTR_ENB;
+
+    writel(ACP_EXT_INTR_STAT_CLEAR_MASK, statusRegister);
+    writel(0x0, enableRegister);
 }
 
 void AMDMicrophoneDevice::enableClock()
@@ -85,8 +93,14 @@ void AMDMicrophoneDevice::enableClock()
 
 void AMDMicrophoneDevice::enableInterrupt()
 {
-    writel(0x1, ACP_EXTERNAL_INTR_ENB);
-    writel(ACP_PDM_DMA_INTR_MASK, ACP_EXTERNAL_INTR_CNTL);
+    UInt32 enableRegister = isRembrandt ? ACP6X_EXTERNAL_INTR_ENB : ACP_EXTERNAL_INTR_ENB;
+    UInt32 controlRegister = isRembrandt ? ACP6X_EXTERNAL_INTR_CNTL : ACP_EXTERNAL_INTR_CNTL;
+
+    writel(0x1, enableRegister);
+    if (isRembrandt)
+        writel(readl(controlRegister) | ACP_PDM_DMA_INTR_MASK, controlRegister);
+    else
+        writel(ACP_PDM_DMA_INTR_MASK, controlRegister);
 }
 
 UInt64 AMDMicrophoneDevice::getByteCount()
@@ -111,6 +125,9 @@ UInt64 AMDMicrophoneDevice::getRelativeByteCount()
 
 void AMDMicrophoneDevice::initRingBuffer(UInt32 physAddr, UInt32 bufferSize, UInt32 watermarkSize)
 {
+    if (isRembrandt)
+        physAddr = ACP6X_MEM_WINDOW_START;
+
     writel(physAddr, ACP_WOV_RX_RINGBUFADDR);
     writel(bufferSize, ACP_WOV_RX_RINGBUFSIZE);
     writel(watermarkSize, ACP_WOV_RX_INTR_WATERMARK_SIZE);
@@ -121,13 +138,16 @@ IOReturn AMDMicrophoneDevice::powerOff()
 {
     UInt32 val;
     UInt32 timeout;
+    UInt32 controlRegister = isRembrandt ? ACP6X_PGFSM_CONTROL : ACP_PGFSM_CONTROL;
+    UInt32 statusRegister = isRembrandt ? ACP6X_PGFSM_STATUS : ACP_PGFSM_STATUS;
+    UInt32 statusMask = isRembrandt ? ACP6X_PGFSM_STATUS_MASK : ACP_PGFSM_STATUS_MASK;
 
-    writel(ACP_PGFSM_CNTL_POWER_OFF_MASK, ACP_PGFSM_CONTROL);
+    writel(ACP_PGFSM_CNTL_POWER_OFF_MASK, controlRegister);
 
     timeout = 0;
     while (++timeout < 500) {
-        val = readl(ACP_PGFSM_STATUS);
-        if ((val & ACP_PGFSM_STATUS_MASK) == ACP_POWERED_OFF)
+        val = readl(statusRegister);
+        if ((val & statusMask) == ACP_POWERED_OFF)
             return kIOReturnSuccess;
         IODelay(1);
     }
@@ -139,17 +159,21 @@ IOReturn AMDMicrophoneDevice::powerOn()
 {
     UInt32 val;
     UInt32 timeout;
+    UInt32 controlRegister = isRembrandt ? ACP6X_PGFSM_CONTROL : ACP_PGFSM_CONTROL;
+    UInt32 statusRegister = isRembrandt ? ACP6X_PGFSM_STATUS : ACP_PGFSM_STATUS;
+    UInt32 statusMask = isRembrandt ? ACP6X_PGFSM_STATUS_MASK : ACP_PGFSM_STATUS_MASK;
+    UInt32 powerOnMask = isRembrandt ? ACP6X_PGFSM_CNTL_POWER_ON_MASK : ACP_PGFSM_CNTL_POWER_ON_MASK;
 
-    val = readl(ACP_PGFSM_STATUS);
+    val = readl(statusRegister);
     if (val == 0)
         return val;
 
-    if ((val & ACP_PGFSM_STATUS_MASK) != ACP_POWER_ON_IN_PROGRESS)
-        writel(ACP_PGFSM_CNTL_POWER_ON_MASK, ACP_PGFSM_CONTROL);
+    if ((val & statusMask) != ACP_POWER_ON_IN_PROGRESS)
+        writel(powerOnMask, controlRegister);
 
     timeout = 0;
     while (++timeout < 500) {
-        val = readl(ACP_PGFSM_STATUS);
+        val = readl(statusRegister);
         if (!val)
             return kIOReturnSuccess;
         IODelay(1);
@@ -292,10 +316,11 @@ void AMDMicrophoneDevice::interruptHandler()
 {
     UInt32 val;
     UInt64 byteCount;
+    UInt32 statusRegister = isRembrandt ? ACP6X_EXTERNAL_INTR_STAT : ACP_EXTERNAL_INTR_STAT;
 
-    val = readl(ACP_EXTERNAL_INTR_STAT);
+    val = readl(statusRegister);
     if (val & BIT(ACP_PDM_DMA_STAT)) {
-        writel(BIT(ACP_PDM_DMA_STAT), ACP_EXTERNAL_INTR_STAT);
+        writel(BIT(ACP_PDM_DMA_STAT), statusRegister);
         dmaInterruptCount++;
         byteCount = getRelativeByteCount();
         dmaLastRelativeByteCount = byteCount;
@@ -328,10 +353,14 @@ IOService* AMDMicrophoneDevice::probe(IOService* provider, SInt32* score)
 
     UInt8 revisionId = pciDevice->configRead8(kIOPCIConfigRevisionID);
 
-    if (revisionId == 0x01 || revisionId == 0x60)
-        LOG("AMD Digital Microphone for Renoir and Rembrandt\n");
-    else {
-        LOG("Only Renoir is supported at the moment\n");
+    if (revisionId == 0x01) {
+        isRembrandt = false;
+        LOG("AMD Digital Microphone for Renoir\n");
+    } else if (revisionId == 0x60) {
+        isRembrandt = true;
+        LOG("AMD Digital Microphone for Rembrandt ACP6x\n");
+    } else {
+        LOG("Unsupported ACP revision 0x%02x\n", revisionId);
         return NULL;
     }
 
@@ -352,6 +381,7 @@ bool AMDMicrophoneDevice::initHardware(IOService* provider)
     setManufacturerName("AMD");
     setDeviceTransportType(kIOAudioDeviceTransportTypePCI);
     setProperty("AMDMicrophoneContinuityVersion", "1.0.0");
+    setProperty("AMDMicrophoneACPGeneration", isRembrandt ? "Rembrandt ACP6x" : "Renoir ACP3x");
     setProperty("AMDMicrophoneProfile", AMDMIC_PROFILE_NAME);
     setProperty("PDMClockControlRequested", (UInt32)AMDMIC_PDM_CLOCK_CONTROL, 32);
     setProperty("PDMDecimationRequested", (UInt32)AMDMIC_PDM_DECIMATION_FACTOR, 32);
@@ -405,7 +435,7 @@ bool AMDMicrophoneDevice::initHardware(IOService* provider)
     if (reset() != kIOReturnSuccess)
         goto Done;
 
-    writel(0x3, ACP_CLKMUX_SEL);
+    writel(0x3, isRembrandt ? ACP6X_CLKMUX_SEL : ACP_CLKMUX_SEL);
 
     configDMA();
 
@@ -424,7 +454,7 @@ void AMDMicrophoneDevice::stop(IOService* provider)
         irqEventSource->disable();
     reset();
 
-    writel(0x0, ACP_CLKMUX_SEL);
+    writel(0x0, isRembrandt ? ACP6X_CLKMUX_SEL : ACP_CLKMUX_SEL);
     writel(0x0, ACP_CONTROL);
 }
 

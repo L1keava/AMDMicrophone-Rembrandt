@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md)
 
-An experimental macOS kernel extension for the digital PDM microphone attached to the AMD Renoir Audio Co-Processor (ACP). It adds ring-buffer continuity fixes to the original [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) driver and provides both a compatibility build and a tested Ryzen 5 5500U profile.
+An experimental macOS kernel extension for the digital PDM microphone attached to AMD Renoir and Rembrandt ACPs. It adds ring-buffer continuity fixes to the original [AMDMicrophone](https://github.com/qhuyduong/AMDMicrophone) driver and provides both a compatibility build and a tested Ryzen 5 5500U profile.
 
 ## Choose a package
 
@@ -10,17 +10,17 @@ The two packages are alternatives. Install only one.
 
 | Package | Intended use | Signal path |
 | --- | --- | --- |
-| `Generic` | Renoir systems already compatible with upstream AMDMicrophone | Upstream channel averaging, expander and software gain; only DMA continuity behavior is changed |
+| `Generic` | Renoir systems already compatible with upstream AMDMicrophone, plus Rembrandt ACP revision `0x60` | Upstream channel averaging, expander and software gain; chipset-specific DMA continuity behavior |
 | `Ryzen5500U` | The validated Ryzen 5 5500U configuration below | Right PDM channel, 48 kHz, clock control 7, decimation 2, hardware gain 2, 77 Hz high-pass, linear input volume and a soft limiter |
 
-Start with `Generic` on an untested Renoir laptop. Use `Ryzen5500U` only when the hardware matches, or when you understand the profile settings.
+Start with `Generic` on an untested Renoir or Rembrandt laptop. The Rembrandt ACP6x path is not yet validated on physical hardware. Use `Ryzen5500U` only when the hardware matches, or when you understand the profile settings.
 
 ## Supported scope
 
 Required hardware:
 
-- x86_64 Hackintosh laptop with an AMD Renoir-compatible ACP digital PDM microphone;
-- ACP PCI device `1022:15e2`, class `0x048000`, revision `0x01`;
+- x86_64 Hackintosh laptop with an AMD Renoir/Rembrandt-compatible ACP digital PDM microphone;
+- ACP PCI device `1022:15e2`, class `0x048000`, revision `0x01` (Renoir) or `0x60` (Rembrandt ACP6x);
 - microphone input routed through ACP/PDM rather than the HDA codec.
 
 Validated configuration:
@@ -35,14 +35,14 @@ Validated configuration:
 Not currently supported or claimed:
 
 - HDA-connected microphones;
-- non-Renoir ACP generations, even if a similar PCI function is present;
+- ACP revisions other than Renoir `0x01` and Rembrandt `0x60`, even if a similar PCI function is present;
 - Apple silicon or genuine Macs;
 - every Ryzen 5 5500U laptop design;
 - loading from OpenCore's `EFI/OC/Kexts`. The legacy `IOAudioFamily` dependency may load too late, so the supported installation path is `/Library/Extensions`.
 
 ## How the continuity fix works
 
-The ACP DMA linear-position counter is monotonic and does not reset for each input stream. The driver therefore captures the counter baseline **before** enabling PDM DMA, aligning relative byte zero with ring-buffer byte zero.
+The ACP DMA linear-position counter is monotonic and does not reset for each input stream. The driver therefore captures the counter baseline **before** enabling PDM DMA, aligning relative byte zero with ring-buffer byte zero. Renoir and Rembrandt use different power, interrupt and DMA-memory-map registers; the driver selects the corresponding register and SRAM mapping from the PCI revision.
 
 DMA interrupts are not guaranteed to arrive at the exact byte where the ring buffer wraps. Testing `byteCount % BUFFER_SIZE == 0` can permanently miss a wrap and its `IOAudioEngine` timestamp. This version compares loop numbers instead and timestamps every observed wrap crossing. Runtime counters expose interrupt, timestamp and missed-loop totals through IORegistry.
 
@@ -110,6 +110,7 @@ After an application has recorded and stopped, `Scripts/check.sh` reports the ac
 - `DMAMissedLoopCount`
 - `DMAFinalLoopCount`
 - `InputOverloadFrameCount`
+- `AMDMicrophoneACPGeneration`
 
 ## License and credit
 
