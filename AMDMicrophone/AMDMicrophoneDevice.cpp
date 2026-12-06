@@ -328,8 +328,8 @@ IOService* AMDMicrophoneDevice::probe(IOService* provider, SInt32* score)
 
     UInt8 revisionId = pciDevice->configRead8(kIOPCIConfigRevisionID);
 
-    if (revisionId == 0x1)
-        LOG("AMD Digital Microphone for Renoir\n");
+    if (revisionId == 0x01 || revisionId == 0x60)
+        LOG("AMD Digital Microphone for Renoir and Rembrandt\n");
     else {
         LOG("Only Renoir is supported at the moment\n");
         return NULL;
@@ -368,6 +368,7 @@ bool AMDMicrophoneDevice::initHardware(IOService* provider)
         goto Done;
 
     baseAddr = baseAddrMap->getVirtualAddress();
+    IOLog("ACP BAR0 length: 0x%llx\n", (unsigned long long)baseAddrMap->getLength());
     if (!baseAddr)
         goto Done;
 
